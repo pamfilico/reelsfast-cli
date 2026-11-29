@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 import click
-from reelsfast_sdk import ReelsfastClient, ReelsfastError, ReelsfastNotFound, load_rc, write_help_json
+from reelsfast_sdk import ReelsfastClient, ReelsfastError, ReelsfastNotFound, find_rc, load_rc, write_help_json
+from reelsfast_sdk.rc import RC_FILENAME as RC_FOLDER
 from reelsfast_sdk.help_reels import HELP_JSON_KEYS
 
 from reelsfast_cli import __version__
@@ -99,6 +100,160 @@ def rc_check(ctx):
             bad += 1
             click.echo(click.style("✗ ", fg="red") + f"{a.name}: {exc}")
     sys.exit(1 if bad else 0)
+
+
+FOLDER_README = """# .reelsfastrc — this repo on reelsfa.st
+
+| file | committed? | what |
+|---|---|---|
+| `config.yaml` | yes | `api_url` and one `apps.<name>` per app: `app_id`, `locales`, `reels_dir`, `help_json`, `design_system` (the paths `reelsfast brand scan` reads — point each app at its own design system in a multi-app monorepo) |
+| `credentials` | **no** (gitignored, chmod 600) | `api_key:` (default) and/or `apps: {<name>: {api_key: …}}`. Generate keys on reelsfa.st → the app → Developer. Never print or commit. |
+| `apps/<name>/brand.json` | yes | name, domain, colours, font, radius, logo (by file), description, extra assets — `reelsfast brand push` sends it |
+| `apps/<name>/knowledge.md` | yes | what reelsfa.st's reel agent knows about the product |
+| `apps/<name>/assets/` | yes | the logo / mark / wordmark files brand.json points at |
+| `apps/<name>/.synced.json` | yes | what was last pushed (asset ids + hashes) |
+| `apps/<name>/scan.json` | no | `reelsfast brand scan` candidates |
+
+CLI: `pipx install git+https://github.com/pamfilico/reelsfast-cli.git` — `reelsfast rc check`,
+`reelsfast --app <name> brand scan|show|push|pull`, `reelsfast --app <name> help push|pull`.
+Skill: `reelsfast-brand-sync` (extract the brand from the design system and push it).
+"""
+FOLDER_GITIGNORE = "credentials\napps/*/scan.json\n"
+
+
+def _yaml_dump(data) -> str:
+    import yaml
+
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+
+
+def _write_credentials(path: Path, data: dict) -> None:
+    import os
+
+    path.write_text("# reelsfa.st API keys — GITIGNORED, chmod 600. Never print or commit.\n" + _yaml_dump(data),
+                    encoding="utf-8")
+    os.chmod(path, 0o600)
+
+
+def _ensure_folder(folder: Path) -> None:
+    (folder / "apps").mkdir(parents=True, exist_ok=True)
+    if not (folder / ".gitignore").exists():
+        (folder / ".gitignore").write_text(FOLDER_GITIGNORE, encoding="utf-8")
+    if not (folder / "README.md").exists():
+        (folder / "README.md").write_text(FOLDER_README, encoding="utf-8")
+
+
+@rc_group.command("init")
+@click.option("--app", "name", required=True, help="The app's name in this repo (e.g. its slug on reelsfa.st).")
+@click.option("--app-id", required=True, help="The app's id (or slug) on reelsfa.st.")
+@click.option("--api-url", default=None, help="Default https://api.reelsfa.st.")
+@click.option("--locales", default=None, help="e.g. en,el")
+@click.option("--reels-dir", default=None, help="Default reelsfast/<app>.")
+@click.option("--help-json", default=None, help="Where `help pull` writes, relative to the repo root.")
+@click.option("--design-system", "design_system", multiple=True,
+              help="Where this app's design system lives (repeatable) — the only paths `brand scan` reads.")
+@click.option("--domain", default=None)
+@click.option("--key-stdin", is_flag=True, help="Read this app's API key from stdin into credentials.")
+@click.option("--dir", "root", type=click.Path(file_okay=False, path_type=Path), default=Path("."),
+              help="The repo root (default: here).")
+def rc_init(name, app_id, api_url, locales, reels_dir, help_json, design_system, domain, key_stdin, root):
+    """Create (or add an app to) the .reelsfastrc FOLDER: config.yaml + credentials + apps/<name>/."""
+    import yaml
+
+    folder = root.resolve() / RC_FOLDER
+    if folder.is_file():
+        raise click.ClickException(f"{folder} is the FILE form — `reelsfast rc migrate` turns it into the folder")
+    _ensure_folder(folder)
+    cfg_path = folder / "config.yaml"
+    cfg = (yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}) if cfg_path.is_file() else {}
+    if api_url:
+        cfg["api_url"] = api_url
+    cfg.setdefault("api_url", "https://api.reelsfa.st")
+    apps = cfg.setdefault("apps", {})
+    spec = apps.setdefault(name, {})
+    spec["app_id"] = app_id
+    for k, v in (("locales", [x.strip() for x in locales.split(",")] if locales else None),
+                 ("reels_dir", reels_dir or spec.get("reels_dir") or f"reelsfast/{name}"),
+                 ("help_json", help_json), ("design_system", list(design_system) or None), ("domain", domain)):
+        if v:
+            spec[k] = v
+    cfg_path.write_text("# reelsfa.st — this repo's apps (committed). Keys live in ./credentials (gitignored).\n"
+                        + _yaml_dump(cfg), encoding="utf-8")
+    (folder / "apps" / name).mkdir(parents=True, exist_ok=True)
+    cred_path = folder / "credentials"
+    if key_stdin:
+        key = sys.stdin.readline().strip()
+        if not key.startswith("reelsfast-key_"):
+            raise click.ClickException("that is not a reelsfa.st key (reelsfast-key_…)")
+        creds = (yaml.safe_load(cred_path.read_text(encoding="utf-8")) or {}) if cred_path.is_file() else {}
+        if creds.get("api_key") and creds["api_key"] != key:
+            creds.setdefault("apps", {}).setdefault(name, {})["api_key"] = key
+        else:
+            creds["api_key"] = key
+        _write_credentials(cred_path, creds)
+    click.echo(f"{folder}: app {name} → {app_id}" + ("" if cred_path.is_file() else
+               f"\n  no credentials yet — put `api_key: reelsfast-key_…` in {cred_path} (chmod 600)"))
+    _gitignore_hint(root.resolve())
+
+
+def _gitignore_hint(root: Path) -> None:
+    gi = root / ".gitignore"
+    text = gi.read_text(encoding="utf-8") if gi.is_file() else ""
+    if ".reelsfastrc/credentials" not in text and ".reelsfastrc\n" in text:
+        click.echo("  note: the repo .gitignore ignores the whole .reelsfastrc — change that line to "
+                   "`.reelsfastrc/credentials` so the config and brand files can be committed")
+
+
+@rc_group.command("migrate")
+@click.option("--yes", is_flag=True, help="Remove the old file after writing the folder.")
+@click.pass_context
+def rc_migrate(ctx, yes):
+    """Turn the .reelsfastrc FILE into the FOLDER (keys → credentials, the rest → config.yaml, .reelsfast/ → apps/)."""
+    import shutil
+
+    import yaml
+
+    old = find_rc(ctx.obj["rc"])
+    if old.is_dir():
+        raise click.ClickException(f"{old} is already the folder form")
+    raw = yaml.safe_load(old.read_text(encoding="utf-8")) or {}
+    rc = load_rc(old)
+    root = old.parent
+    creds: dict = {}
+    if raw.get("api_key"):
+        creds["api_key"] = raw["api_key"]
+    cfg: dict = {"api_url": raw.get("api_url") or "https://api.reelsfa.st", "apps": {}}
+    for a in rc.apps.values():
+        spec = dict((raw.get("apps") or {}).get(a.name) or {k: raw[k] for k in raw if k not in ("api_url", "api_key", "apps")})
+        key = spec.pop("api_key", None)
+        if key and key != creds.get("api_key"):
+            creds.setdefault("apps", {})[a.name] = {"api_key": key}
+        spec.pop("app", None)
+        spec["app_id"] = a.app_id
+        cfg["apps"][a.name] = spec
+    tmp = root / (RC_FOLDER + ".new")
+    _ensure_folder(tmp)
+    (tmp / "config.yaml").write_text("# reelsfa.st — this repo's apps (committed). Keys live in ./credentials.\n"
+                                     + _yaml_dump(cfg), encoding="utf-8")
+    _write_credentials(tmp / "credentials", creds)
+    for a in rc.apps.values():
+        target = tmp / "apps" / a.name
+        if a.brand_dir and a.brand_dir.is_dir():
+            shutil.copytree(a.brand_dir, target, dirs_exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True)
+    backup = root / (RC_FOLDER + ".file.bak")
+    old.rename(backup)
+    tmp.rename(root / RC_FOLDER)
+    click.echo(f"{root / RC_FOLDER}: {', '.join(rc.apps)} (keys in credentials, chmod 600)")
+    if yes:
+        backup.unlink()
+        click.echo("removed the old file")
+    else:
+        click.echo(f"the old file is at {backup} — delete it once `reelsfast rc check` is green")
+    legacy = root / ".reelsfast"
+    if legacy.is_dir():
+        click.echo(f"{legacy} was copied into apps/ — `git rm -r .reelsfast` when you are happy")
+    _gitignore_hint(root)
 
 
 # ── record ─────────────────────────────────────────────────────────────────────
@@ -299,6 +454,166 @@ def help_import_adminfast(ctx, help_json, source_prefix, dest_prefix, dry_run):
         return
     out = client.help_reels.import_items(cfg.app_id, items)
     click.echo(f"imported: {out['created']} new, {out['updated']} updated, {skipped} skipped")
+
+
+# ── brand ──────────────────────────────────────────────────────────────────────
+
+
+@cli.group("brand")
+def brand_group():
+    """The app's brand (logo, colours, font, radius, knowledge), kept in the repo and synced to reelsfa.st."""
+
+
+def _brand_dir(cfg) -> Path:
+    if not cfg.brand_dir:
+        raise click.ClickException("this rc gives the app no brand_dir")
+    return cfg.brand_dir
+
+
+@brand_group.command("scan")
+@click.option("--path", "paths", multiple=True, type=click.Path(exists=True, path_type=Path),
+              help="Scan these instead of the app's design_system paths.")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def brand_scan(ctx, paths, as_json):
+    """Collect brand candidates (logos, colours, fonts, radius, manifest) from the app's design_system paths."""
+    from reelsfast_cli import brand as B
+
+    cfg = load_rc(ctx.obj["rc"]).app(ctx.obj["app"])
+    roots = [p.resolve() for p in paths] or cfg.design_system or [cfg.root]
+    if not paths and not cfg.design_system:
+        _say(f"  ! apps.{cfg.name} has no design_system: — scanning the whole repo ({cfg.root}). "
+             "Set it in the rc to keep the scan on this app's own design system.")
+    result = B.scan(roots, cfg.root)
+    out = _brand_dir(cfg) / B.SCAN_FILE
+    B.write_json(out, result)
+    if as_json:
+        click.echo(json.dumps(result, indent=2, ensure_ascii=False))
+        return
+    click.echo(f"scanned {', '.join(result['roots'])} → {out}")
+    click.echo(f"  logos   {len(result['logos'])}: " + ", ".join(lo['file'] for lo in result['logos'][:6]))
+    click.echo("  colours " + ", ".join(f"{v}×{n}" for v, n in list(result['color_counts'].items())[:10]))
+    click.echo("  fonts   " + ", ".join(f.get("next_font") or f.get("family") or f.get("google_url", "")[:60] for f in result['fonts'][:6]))
+    click.echo("  radius  " + ", ".join(sorted({str(r['px']) for r in result['radius']})[:8]))
+    for m in result["manifests"]:
+        click.echo(f"  manifest {m['file']}: {m.get('name')} theme={m.get('theme_color')} bg={m.get('background_color')}")
+
+
+@brand_group.command("show")
+@click.pass_context
+def brand_show(ctx):
+    """The brand reelsfa.st has for the app, next to the repo's brand.json."""
+    from reelsfast_cli import brand as B
+
+    client, cfg = _ctx_app(ctx)
+    app = client.apps.get(cfg.app_id)
+    live = app.get("brand") or {}
+    local = B.read_json(_brand_dir(cfg) / B.BRAND_FILE)
+    click.echo(f"reelsfa.st  {app.get('name')} ({app.get('slug')}): " + json.dumps({k: live.get(k) for k in ('name', 'domain', 'colors', 'font', 'radius')}, ensure_ascii=False))
+    click.echo(f"            logo: {'svg' if (live.get('logo') or {}).get('svg') else (live.get('logo') or {}).get('url') or '-'}; "
+               f"knowledge: {len(app.get('knowledge') or '')} chars")
+    click.echo(f"repo        {_brand_dir(cfg) / B.BRAND_FILE}: " + ("missing — `reelsfast brand pull` or write it" if local is None else
+               json.dumps({k: local.get(k) for k in ('name', 'domain', 'colors', 'font', 'radius', 'logo')}, ensure_ascii=False)))
+
+
+@brand_group.command("pull")
+@click.option("--force", is_flag=True, help="Overwrite brand.json / knowledge.md that already exist.")
+@click.pass_context
+def brand_pull(ctx, force):
+    """Write brand.json (+ assets/logo.svg) and knowledge.md from what reelsfa.st has."""
+    from reelsfast_cli import brand as B
+
+    client, cfg = _ctx_app(ctx)
+    d = _brand_dir(cfg)
+    app = client.apps.get(cfg.app_id)
+    live = dict(app.get("brand") or {})
+    bj, kn = d / B.BRAND_FILE, d / B.KNOWLEDGE_FILE
+    if bj.exists() and not force:
+        raise click.ClickException(f"{bj} exists — use --force to overwrite (or `brand show` to compare)")
+    logo = live.pop("logo", None) or {}
+    if logo.get("svg"):
+        (d / "assets").mkdir(parents=True, exist_ok=True)
+        (d / "assets" / "logo.svg").write_text(logo["svg"], encoding="utf-8")
+        live["logo"] = {"file": "assets/logo.svg"}
+    elif logo.get("url"):
+        live["logo"] = {"url": logo["url"]}
+    if app.get("description"):
+        live["description"] = app["description"]
+    B.write_json(bj, live)
+    if app.get("knowledge") and (force or not kn.exists()):
+        kn.write_text(app["knowledge"], encoding="utf-8")
+    click.echo(f"wrote {bj}" + (f" and {kn}" if app.get("knowledge") else ""))
+
+
+@brand_group.command("push")
+@click.option("--dry-run", is_flag=True)
+@click.option("--no-knowledge", is_flag=True, help="Leave the app's knowledge alone.")
+@click.pass_context
+def brand_push(ctx, dry_run, no_knowledge):
+    """Send brand.json (+ logo, extra assets, knowledge.md, description) to the app on reelsfa.st.
+    Library uploads happen only for files whose hash changed since the last push."""
+    from reelsfast_cli import brand as B
+
+    client, cfg = _ctx_app(ctx)
+    d = _brand_dir(cfg)
+    brand = B.read_json(d / B.BRAND_FILE)
+    if not brand:
+        raise click.ClickException(f"{d / B.BRAND_FILE} missing — write it (skill reelsfast-brand-sync) or `brand pull`")
+    if not brand.get("name"):
+        raise click.ClickException("brand.json needs a name")
+    synced = B.read_json(d / B.SYNCED_FILE, {}) or {}
+    assets_state = synced.setdefault("assets", {})
+    try:
+        wanted = B.uploads_wanted(d, brand)
+    except FileNotFoundError as exc:
+        raise click.ClickException(str(exc))
+    logo_url = None
+    for u in wanted:
+        lib_key = f"{cfg.name}-{u['key']}".lower()
+        prev = assets_state.get(lib_key)
+        if prev and prev.get("sha256") == u["sha256"]:
+            click.echo(f"  = {u['file']} unchanged ({lib_key})")
+        elif dry_run:
+            click.echo(f"  would upload {u['file']} → library {lib_key}")
+        else:
+            row = client.assets.upload(u["path"], key=lib_key, name=u["name"], app_id=cfg.app_id)
+            if prev and prev.get("id"):
+                try:
+                    client.assets.archive(prev["id"])
+                except ReelsfastError as exc:
+                    _say(f"  ! could not archive the previous {lib_key}: {exc}")
+            url = row.get("url") if str(row.get("url") or "").startswith("https://") else None  # an SVG comes back inline
+            prev = assets_state[lib_key] = {"sha256": u["sha256"], "id": row.get("id"), "url": url,
+                                            "key": row.get("key"), "file": u["file"]}
+            click.echo(click.style("  ✓ ", fg="green") + f"{u['file']} → library {row.get('key')}")
+        if u["role"] == "logo":
+            logo_url = (prev or {}).get("url")
+    payload = B.brand_payload(d, brand, logo_url)
+    kn_path = d / B.KNOWLEDGE_FILE
+    knowledge = None if no_knowledge or not kn_path.is_file() else kn_path.read_text(encoding="utf-8")
+    current = client.apps.get(cfg.app_id)
+    changes = B.diff(current.get("brand") or {}, payload)
+    logo_file = (brand.get("logo") or {}).get("file")
+    logo_hash = B.sha256(d / logo_file) if logo_file else None
+    if logo_hash and synced.get("logo_sha256") == logo_hash:
+        changes = [c for c in changes if not c.startswith("logo:")]
+    if knowledge is not None and knowledge.strip() != (current.get("knowledge") or "").strip():
+        changes.append(f"knowledge: {len(current.get('knowledge') or '')} → {len(knowledge)} chars")
+    if brand.get("description") and brand["description"] != current.get("description"):
+        changes.append("description changed")
+    if not changes:
+        click.echo(f"{cfg.name}: brand already up to date on reelsfa.st")
+    else:
+        for c in changes:
+            click.echo(f"  {c}")
+    if dry_run:
+        return
+    if changes:
+        client.apps.update(cfg.app_id, brand=payload, knowledge=knowledge, description=brand.get("description"))
+        click.echo(click.style("✓ ", fg="green") + f"{cfg.name}: pushed to {cfg.api_url} (app {cfg.app_id})")
+    if logo_hash:
+        synced["logo_sha256"] = logo_hash
+    B.write_json(d / B.SYNCED_FILE, synced)
 
 
 def main() -> None:

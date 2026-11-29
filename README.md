@@ -34,6 +34,22 @@ for the file format.
 | `reelsfast help list` | what reelsfa.st holds for the app |
 | `reelsfast help import-adminfast --help-json … --source-prefix … --dest-prefix …` | register videos already copied from an adminfast Space |
 | `reelsfast rc show` / `rc check` | which rc, which apps; does each key work |
+| `reelsfast rc init --app X --app-id … [--design-system P …] [--key-stdin]` | create (or add an app to) the `.reelsfastrc/` folder |
+| `reelsfast rc migrate` | turn the single `.reelsfastrc` file (and an old `.reelsfast/` brand folder) into the folder |
+| `reelsfast brand scan` | collect logo / colour / font / radius candidates from the app's `design_system` paths only |
+| `reelsfast brand push [--dry-run]` | send `apps/<app>/brand.json` + `knowledge.md` + assets; re-uploads only changed files |
+| `reelsfast brand pull` / `brand show` | the live brand back into the repo / live vs repo |
+
+## Brand
+
+Each app keeps its brand in the repo, at `.reelsfastrc/apps/<app>/`:
+- `brand.json`: name, domain, colours, font, radius, `logo: {file}`, description, `assets[]`;
+- `knowledge.md`;
+- `assets/`: the logo files.
+
+The skill `skills/reelsfast-brand-sync` (for Claude Code) reads the design system, writes these files and runs
+`brand push`. In a multi-app repo each app names its own `design_system:` paths, so apps on different
+design systems never mix.
 
 ## Flows
 

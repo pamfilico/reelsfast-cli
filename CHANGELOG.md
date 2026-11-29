@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-11-29
+- The `.reelsfastrc/` FOLDER form everywhere (SDK 0.3.0); `rc init` (with `--key-stdin`, credentials chmod 600) and `rc migrate`.
+- `brand scan|show|pull|push`: brand candidates from the app's own design system (tokens JSON, CSS vars, MUI palette,
+  next/font, Google Fonts, logo/mark/wordmark files, manifests), push with hash-tracked library uploads.
+- `skills/reelsfast-brand-sync`.
+
 ## 0.2.1 — 2026-11-29
 - Recorder: tahidromos mail server for magic-link login (`TAHIDROMOS_URL`, or `meta.email_tool: tahidromos`); Mailpit stays the default.
 
