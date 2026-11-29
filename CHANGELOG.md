@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-11-29
+- `help render --sync voice|fixed`: voice-led timing — each stretch between narration lines plays as fast as its line
+  needs, so actions land as they are said (the default when the reel has a voice).
+
 ## 0.5.0 — 2026-11-29
 - `help render`: `--cover-style brand|plain`, `--cover-title`, `--cover-subtitle`, `--cover-eyebrow`, `--keep-title-card`
   (by default the flow's own recorded title card is skipped when the reel has a cover).
