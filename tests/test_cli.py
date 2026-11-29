@@ -23,7 +23,7 @@ def _run(artifacts: Path, name: str, flow: str, locale: str, topic: str | None =
 def repo(tmp_path, monkeypatch):
     (tmp_path / ".reelsfastrc").write_text(
         f"api_url: https://api.example.test\napi_key: reelsfast-key_x\napps:\n  shop:\n    app_id: {APP}\n"
-        "    locales: [en, el]\n    reels_dir: reels/shop\n    public_dir: web/public\n")
+        "    locales: [en, el]\n    reels_dir: reelsfast/shop\n    help_json: web/public/help.json\n")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("REELSFAST_RC", raising=False)
     monkeypatch.delenv("REELSFAST_APP", raising=False)
@@ -74,7 +74,7 @@ def test_latest_run_per_flow_and_locale(tmp_path):
 
 
 def test_push_latest_pushes_newest_and_skips_runs_without_metadata(repo, fake):
-    a = repo / "reels/shop/artifacts"
+    a = repo / "reelsfast/shop/artifacts"
     _run(a, "shop_add_en_20260101T000000Z", "shop_add", "en")
     _run(a, "shop_add_en_20260201T000000Z", "shop_add", "en")
     _run(a, "shop_tour_en_20260201T000000Z", "shop_tour", "en", topic="")

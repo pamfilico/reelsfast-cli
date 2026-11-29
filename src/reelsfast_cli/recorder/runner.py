@@ -27,9 +27,9 @@ def _log(msg: str) -> None:
 
 
 def _infer_reels_path(flow_path: Path) -> Path | None:
-    """Walk up from `flow_path` looking for a parent directory named `reels`."""
+    """Walk up from `flow_path` looking for the flows root: `reelsfast/` (or the older `reels/`)."""
     for parent in flow_path.resolve().parents:
-        if parent.name == "reels":
+        if parent.name in ("reelsfast", "reels"):
             return parent
     return None
 

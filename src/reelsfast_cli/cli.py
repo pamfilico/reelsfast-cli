@@ -1,7 +1,7 @@
 """`reelsfast` — help reels for an app, from its repo.
 
     reelsfast rc check                      # the rc works: key valid, app found
-    reelsfast record reels/<app>/definitions/add_item.yaml --push
+    reelsfast record reelsfast/<app>/definitions/add_item.yaml --push
     reelsfast help push --latest            # push the newest recording of every flow + locale
     reelsfast help pull                     # write <public_dir>/help.json
     reelsfast help list
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 import click
-from reelsfast_sdk import ReelsfastClient, ReelsfastError, load_rc, write_help_json
+from reelsfast_sdk import ReelsfastClient, ReelsfastError, ReelsfastNotFound, load_rc, write_help_json
 from reelsfast_sdk.help_reels import HELP_JSON_KEYS
 
 from reelsfast_cli import __version__
@@ -72,7 +72,7 @@ def rc_show(ctx):
     click.echo(f"api_url  {rc.api_url}")
     for a in rc.apps.values():
         click.echo(f"  {a.name}: app_id={a.app_id} locales={','.join(a.locales)} key={a.api_key[:16]}…")
-        click.echo(f"      reels_dir={a.reels_dir or '-'}  public_dir={a.public_dir or '-'}")
+        click.echo(f"      reels_dir={a.reels_dir or '-'}  help_json={a.help_json or '-'}")
 
 
 @rc_group.command("check")
@@ -86,9 +86,15 @@ def rc_check(ctx):
     bad = 0
     for name in names:
         a = rc.app(name)
+        client = ReelsfastClient.for_app(a)
         try:
-            info = ReelsfastClient.for_app(a).get_app(a.app_id)
-            click.echo(click.style("✓ ", fg="green") + f"{a.name}: {info.get('name')} ({info.get('slug')}) at {a.api_url}")
+            try:
+                info = client.get_app(a.app_id)
+                what = f"{info.get('name')} ({info.get('slug')})"
+            except ReelsfastNotFound:
+                # /apps/<id> takes a uuid only; the help-reels routes also take the slug
+                what = f"{len(client.help_reels.list(a.app_id))} help reels"
+            click.echo(click.style("✓ ", fg="green") + f"{a.name}: {what} at {a.api_url}")
         except ReelsfastError as exc:
             bad += 1
             click.echo(click.style("✗ ", fg="red") + f"{a.name}: {exc}")
@@ -246,15 +252,15 @@ def help_push(ctx, runs, latest, flows, locale, dry_run):
 
 @help_group.command("pull")
 @click.option("--out", "out", type=click.Path(dir_okay=False, path_type=Path), default=None,
-              help="Default: <public_dir>/help.json from the rc.")
+              help="Default: the app's help_json: from the rc (else <public_dir>/help.json).")
 @click.option("--allow-empty", is_flag=True, help="Write even when reelsfa.st returns no reels at all.")
 @click.pass_context
 def help_pull(ctx, out, allow_empty):
-    """Write the app's help.json ({locale: [items]}) from the public feed — atomically."""
+    """Write the app's help.json ({locale: [items]}) from the public feed — atomically, to the rc's help_json:."""
     client, cfg = _ctx_app(ctx)
-    target = out or (cfg.public_dir / "help.json" if cfg.public_dir else None)
+    target = out or cfg.help_json
     if target is None:
-        raise click.ClickException(f"apps.{cfg.name}.public_dir is not set in the rc — pass --out")
+        raise click.ClickException(f"apps.{cfg.name} has no help_json: (or public_dir:) in the rc — pass --out")
     feed = client.help_reels.help_json(cfg.app_id, cfg.locales)
     total = sum(len(v) for v in feed.values())
     if total == 0 and not allow_empty:

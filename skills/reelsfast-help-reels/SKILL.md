@@ -22,9 +22,9 @@ studio).
    Never write a key into a tracked file.
 3. The app runs locally on the URL the flows use (`meta.base_url`), usually the isolated test stack.
    The magic-link mailbox is reachable (Mailpit/tahidromos via `MAILPIT_URL`) and the demo user
-   exists with realistic data. If the repo has a seed script (`reels/<app>/seed_demo.py`, `make reels-seed`), run it.
-4. The flows live in the rc's `reels_dir`: `reels/<app>/definitions/` (subflows in `definitions/subflows/`),
-   and recordings go to `reels/<app>/artifacts/` (gitignored).
+   exists with realistic data. If the repo has a seed script (`reelsfast/<app>/seed_demo.py`, `make reels-seed`), run it.
+4. The flows live in the rc's `reels_dir`: `reelsfast/<app>/definitions/` (subflows in `definitions/subflows/`),
+   and recordings go to `reelsfast/<app>/artifacts/` (gitignored).
 
 ## Step 1 — Frame the journey, starting from the tests
 
@@ -62,7 +62,7 @@ Only extract an atom that 2 or more flows share (login, opening a section) into 
 
 ## Step 5 — The flow
 
-`reels/<app>/definitions/<slug>.yaml`:
+`reelsfast/<app>/definitions/<slug>.yaml`:
 
 ```yaml
 meta:
@@ -108,9 +108,9 @@ body_markdown: |
 ## Step 7 — Validate, dry-run, record
 
 ```bash
-reelsfast validate reels/<app>/definitions/<slug>.yaml          # exit 0
-reelsfast record reels/<app>/definitions/<slug>.yaml --dry-run  # every ${…} resolved, phases where intended
-reelsfast record reels/<app>/definitions/<slug>.yaml            # headed Chromium, both locales
+reelsfast validate reelsfast/<app>/definitions/<slug>.yaml          # exit 0
+reelsfast record reelsfast/<app>/definitions/<slug>.yaml --dry-run  # every ${…} resolved, phases where intended
+reelsfast record reelsfast/<app>/definitions/<slug>.yaml            # headed Chromium, both locales
 ```
 
 A failure raises `ReelStepError` with the step, the testId and diagnostics (match count,
@@ -123,7 +123,7 @@ visibility, similar testIds on the page). Read the whole message before you re-r
 reelsfast record …/<slug>.yaml --push        # record + push in one go, or after the fact:
 reelsfast help push --latest [--flow <slug>] # newest run per flow + locale, no re-recording
 reelsfast help list                          # what reelsfa.st has
-reelsfast help pull                          # write <public_dir>/help.json (atomic; refuses an empty feed)
+reelsfast help pull                          # write the rc's help_json: (atomic; refuses an empty feed)
 ```
 
 Commit the flow, the sidecar, the testid edits and the regenerated `help.json`. Never commit `artifacts/` or `.reelsfastrc`.

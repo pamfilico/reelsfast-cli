@@ -27,10 +27,10 @@ for the file format.
 
 | Command | What it does |
 |---|---|
-| `reelsfast validate reels/<app>/definitions` | check flows without opening a browser |
+| `reelsfast validate reelsfast/<app>/definitions` | check flows without opening a browser |
 | `reelsfast record <flow>.yaml [--locale el] [--push] [--dry-run]` | record into `<reels_dir>/artifacts/<flow>_<locale>_<ts>/`; `--push` uploads each recording when it finishes |
 | `reelsfast help push --latest [--flow X] [--dry-run]` | push the newest recording of every flow + locale (no re-recording) |
-| `reelsfast help pull` | write `<public_dir>/help.json` (`{locale: [items]}`), atomically; refuses to write an empty one |
+| `reelsfast help pull` | write the app's `help_json:` from the rc (`{locale: [items]}`), atomically; refuses to write an empty one |
 | `reelsfast help list` | what reelsfa.st holds for the app |
 | `reelsfast help import-adminfast --help-json … --source-prefix … --dest-prefix …` | register videos already copied from an adminfast Space |
 | `reelsfast rc show` / `rc check` | which rc, which apps; does each key work |

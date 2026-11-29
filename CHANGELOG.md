@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 — 2026-11-29
+- `help pull` writes to the rc's `help_json:` (else `<public_dir>/help.json`); SDK 0.2.0.
+- Flows live in `reelsfast/<app>/` in an app repo (the recorder still recognises the old `reels/`).
+- `rc check` accepts an app named by slug.
+
 ## 0.1.1 — 2026-11-29
 - `reelsfast install-browser` (Playwright Chromium inside the CLI's venv).
 - `skills/reelsfast-help-reels`: the agent skill for authoring, recording and publishing help reels.
