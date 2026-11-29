@@ -23,7 +23,7 @@ from playwright.sync_api import Locator, Page
 from .context import RunContext
 from .interpolate import build_scope, interpolate_value
 from .loader import load_subflow
-from .plugins import mailpit
+from .plugins import mailpit, tahidromos
 from .utils import (
     demo_chat_append,
     demo_chat_render,
@@ -505,7 +505,10 @@ def _step_poll_magic_link(s: StepCtx) -> None:
     p = s.resolved()
     email = str(p["email"])
     save_as = p.get("saveAs", "magic_url")
-    link = mailpit.poll_magic_link(s.ctx, recipient=email)
+    if tahidromos.base_url() or s.ctx.email_tool() == "tahidromos":
+        link = tahidromos.poll_magic_link(email, s.ctx.mailpit_ids_before)
+    else:
+        link = mailpit.poll_magic_link(s.ctx, recipient=email)
     s.ctx.vars[str(save_as)] = link
     if s.ctx.artifacts:
         (s.ctx.artifacts / "magic_link.txt").write_text(link + "\n", encoding="utf-8")
@@ -580,6 +583,9 @@ def _step_chat(s: StepCtx) -> None:
 
 
 def _step_snapshot_mailpit(s: StepCtx) -> None:
+    if tahidromos.base_url() or s.ctx.email_tool() == "tahidromos":
+        s.ctx.mailpit_ids_before = tahidromos.snapshot(s.ctx.merged_env().get("MAGIC_LINK_EMAIL"))
+        return
     assert s.ctx.playwright
     s.ctx.mailpit_ids_before = mailpit.ids_snapshot(s.ctx.playwright, s.ctx.mailpit_url())
 

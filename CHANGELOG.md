@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1 — 2026-11-29
+- Recorder: tahidromos mail server for magic-link login (`TAHIDROMOS_URL`, or `meta.email_tool: tahidromos`); Mailpit stays the default.
+
 ## 0.2.0 — 2026-11-29
 - `help pull` writes to the rc's `help_json:` (else `<public_dir>/help.json`); SDK 0.2.0.
 - Flows live in `reelsfast/<app>/` in an app repo (the recorder still recognises the old `reels/`).

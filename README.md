@@ -37,6 +37,10 @@ for the file format.
 
 ## Flows
 
+Magic-link login reads the sign-in mail from Mailpit (`MAILPIT_URL`) or, when `TAHIDROMOS_URL` is set,
+from tahidromos (mail to other domains is searched in its `captured` mailbox).
+
+
 A flow is YAML. The first document holds `meta` (slug, app, locales, base_url), `env` and
 per-locale `strings`. The documents after it are phases of `steps` (`goto`, `click: {testId}`,
 `fill`, `runFlow`, …), and a phase with `record: true` is the one filmed. A `<flow>.video.yaml`

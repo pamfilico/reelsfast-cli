@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 from .context import RunContext
 from .executor import execute_steps
 from .loader import load_flow_file
-from .plugins import mailpit
+from .plugins import mailpit, tahidromos
 from .schema import validate_config, validate_phases, validate_steps
 
 
@@ -216,7 +216,10 @@ def run_flow(
             # A flow that needs Mailpit will fail later (snapshotMailpit /
             # pollMagicLink) with a clearer error.
             try:
-                ctx.mailpit_ids_before = mailpit.ids_snapshot(p, ctx.mailpit_url())
+                if tahidromos.base_url() or ctx.email_tool() == "tahidromos":
+                    ctx.mailpit_ids_before = tahidromos.snapshot(ctx.merged_env().get("MAGIC_LINK_EMAIL"))
+                else:
+                    ctx.mailpit_ids_before = mailpit.ids_snapshot(p, ctx.mailpit_url())
             except Exception as exc:  # noqa: BLE001
                 _log(f"Mailpit snapshot skipped ({ctx.mailpit_url()} unreachable): {exc}")
                 ctx.mailpit_ids_before = set()
