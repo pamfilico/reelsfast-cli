@@ -6,6 +6,7 @@ CLI's job (upload_callback), not the recorder's."""
 from __future__ import annotations
 
 import json
+import time
 import os
 from pathlib import Path
 from typing import Any, Callable
@@ -130,6 +131,7 @@ def _write_run_json(ctx: RunContext, extra: dict[str, Any]) -> None:
         "flow": ctx.meta["slug"],
         "help_video": help_video,
         "locale": ctx.locale,
+        "timeline": ctx.timeline,
         **extra,
     }
     (ctx.artifacts / "run.json").write_text(
@@ -242,6 +244,7 @@ def run_flow(
                             record_video_size=ctx.viewport(),
                         )
                         ctx.page = ctx.context.new_page()
+                        ctx.record_t0 = time.monotonic()  # Playwright's video starts with this page
                     else:
                         ctx.context = browser.new_context(viewport=ctx.viewport())
                         ctx.page = ctx.context.new_page()

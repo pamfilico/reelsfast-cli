@@ -20,6 +20,7 @@ class Run:
     ts: str
     recording: Path
     help_video: dict
+    timeline: list | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -32,7 +33,7 @@ class Run:
         recorded = f"{self.ts[0:4]}-{self.ts[4:6]}-{self.ts[6:8]}T{self.ts[9:11]}:{self.ts[11:13]}:{self.ts[13:15]}Z"
         return HelpReelMeta(topic_slug=hv["topic_slug"], title=hv["title"], locale=hv.get("locale") or self.locale,
                             body_markdown=hv.get("body_markdown"), order_index=int(hv.get("order_index") or 0),
-                            recorded_at=recorded)
+                            recorded_at=recorded, timeline=self.timeline)
 
 
 def read_run(d: Path) -> Run | None:
@@ -47,7 +48,8 @@ def read_run(d: Path) -> Run | None:
         return None
     hv = run.get("help_video") or {}
     locale = run.get("locale") or hv.get("locale") or "en"
-    return Run(dir=d, flow=run.get("flow") or d.name[: m.start()], locale=locale, ts=m.group(1), recording=rec, help_video=hv)
+    return Run(dir=d, flow=run.get("flow") or d.name[: m.start()], locale=locale, ts=m.group(1), recording=rec, help_video=hv,
+               timeline=run.get("timeline") if isinstance(run.get("timeline"), list) else None)
 
 
 def latest_runs(artifacts: Path) -> list[Run]:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-11-29
+- Recorder: `say:` (a step, or an attribute of any step) and a step **timeline** in run.json; `help push` sends it
+  (narration on reelsfa.st comes from the `say:` lines).
+- `help voice` (draft = OpenAI, final = ElevenLabs) and `help render` (cover + speed + voice → MP4), `--wait` follows the job.
+- `flows push|pull|list`: the flow YAML is kept on reelsfa.st.
+- tahidromos: watch the recipient's own mailbox and the server's `capture_address` (shared dev mail servers).
+
 ## 0.3.0 — 2026-11-29
 - The `.reelsfastrc/` FOLDER form everywhere (SDK 0.3.0); `rc init` (with `--key-stdin`, credentials chmod 600) and `rc migrate`.
 - `brand scan|show|pull|push`: brand candidates from the app's own design system (tokens JSON, CSS vars, MUI palette,

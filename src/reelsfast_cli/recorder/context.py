@@ -33,6 +33,10 @@ class RunContext:
     screenshot_index: int = 0
     saved_state: dict[str, Any] | None = None
     recording: bool = False
+    #: time.monotonic() when the recorded page opened — the video's t=0
+    record_t0: float | None = None
+    #: what happened when, in the recorded phase: [{t, type, test_id, label, say}] (→ run.json → reelsfa.st)
+    timeline: list = field(default_factory=list)
     chat: list[str] = field(default_factory=list)
     playwright: Playwright | None = None
     browser: Browser | None = None

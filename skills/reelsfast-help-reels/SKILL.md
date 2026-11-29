@@ -94,6 +94,16 @@ Shorthands: `click: id`, `hover: id`, `waitFor: id`, `waitForHidden: id`, `waitF
 (the path is relative to `definitions/`), `sleep: { seconds: 0.5 }`, and `evaluate:` as a last resort only. Highlights are
 1 to 3 words a viewer would say out loud.
 
+## Step 5½ — Narration (`say:`)
+
+Help reels are voiced, and nothing about that is agentic. Write one short line per moment, in the brand's voice and in
+every locale (`strings.<loc>.say_*`). Spell the product name the way it should be **spoken** (`ShopIO`, not `Shop.io`).
+- `- say: ${strings.${locale}.say_intro}` is a step of its own: the recording pauses for about 2.6 words/s plus a breath.
+  Use it where the viewer should watch while the voice explains (intro, result).
+- `say:` inside a click / fill / … step is spoken as that step starts.
+
+The recorder writes the step timeline to run.json, and the `say:` lines become the reel's narration on reelsfa.st.
+
 ## Step 6 — The sidecar `<slug>.video.yaml`
 
 ```yaml
@@ -125,6 +135,19 @@ reelsfast help push --latest [--flow <slug>] # newest run per flow + locale, no 
 reelsfast help list                          # what reelsfa.st has
 reelsfast help pull                          # write the rc's help_json: (atomic; refuses an empty feed)
 ```
+
+Then voice and render it on reelsfa.st, from the CLI or from the app's Help reels page. That page shows the player,
+the cover, the narration, the voice and the flow YAML:
+
+```bash
+reelsfast help voice <topic> --locale en --tier draft --wait   # check the words cheaply
+reelsfast help voice <topic> --locale en --tier final --wait   # ElevenLabs
+reelsfast help render <topic> --locale en --speed 1.25 --voice final --wait
+reelsfast help pull
+```
+
+The flow YAML lives on reelsfa.st: `reelsfast flows push` after editing locally, and `reelsfast flows pull` before
+recording when it was edited on reelsfa.st.
 
 Commit the flow, the sidecar, the testid edits and the regenerated `help.json`. Never commit `artifacts/` or `.reelsfastrc`.
 

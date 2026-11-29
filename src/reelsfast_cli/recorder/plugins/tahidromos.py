@@ -30,6 +30,23 @@ def mailbox_for(email: str) -> str:
     return email if email.lower().endswith("@" + _domain()) else "captured"
 
 
+def _capture_address(base: str) -> str:
+    """The server's own capture mailbox (`/config` → capture_address), else `captured`."""
+    try:
+        return str(_get(f"{base}/config").get("capture_address") or "captured")
+    except Exception:  # noqa: BLE001 — an older tahidromos has no /config
+        return "captured"
+
+
+def mailboxes_for(base: str, email: str) -> list[str]:
+    """Where a message to `email` can land: its own mailbox (a local domain, or a seeded external address on a
+    shared dev server), and the server's capture mailbox (any other external address is rewritten there)."""
+    out = [email]
+    if not email.lower().endswith("@" + _domain()):
+        out.append(_capture_address(base))
+    return out
+
+
 def _get(url: str) -> dict:
     with urllib.request.urlopen(url, timeout=30) as r:  # noqa: S310 — local dev server only
         return json.loads(r.read().decode("utf-8"))
@@ -52,7 +69,7 @@ def snapshot(email: str | None = None) -> set[str]:
     base = base_url()
     if not base:
         return set()
-    users = {mailbox_for(email)} if email else {"captured"}
+    users = set(mailboxes_for(base, email)) if email else {_capture_address(base)}
     out: set[str] = set()
     for u in users:
         try:
@@ -66,31 +83,32 @@ def poll_magic_link(recipient: str, before: set[str], *, timeout_s: float = 120.
     base = base_url()
     if not base:
         raise RuntimeError("TAHIDROMOS_URL is not set")
-    user = mailbox_for(recipient)
-    shared = user == "captured"
+    boxes = mailboxes_for(base, recipient)
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
-        try:
-            msgs = _messages(base, user)
-        except Exception:  # noqa: BLE001
-            msgs = []
-        for m in msgs:
-            key = f"{user}:{_uid(m)}"
-            if key in before:
-                continue
-            full = m
-            links = m.get("links")
-            if links is None:
-                try:
-                    full = _get(f"{base}/messages/{urllib.request.quote(user)}/{_uid(m)}")
-                except Exception:  # noqa: BLE001
+        for user in boxes:
+            shared = user != recipient
+            try:
+                msgs = _messages(base, user)
+            except Exception:  # noqa: BLE001 — the mailbox may not exist (yet)
+                msgs = []
+            for m in msgs:
+                key = f"{user}:{_uid(m)}"
+                if key in before:
                     continue
-                links = full.get("links")
-            if shared and not (_to_matches(m, recipient) or _to_matches(full, recipient)):
-                continue
-            candidates = list(links or []) + extract_magic_urls(f"{full.get('text') or ''}\n{full.get('html') or ''}")
-            for link in candidates:
-                if SIGNIN_NEEDLE in link:
-                    return link.replace("&amp;", "&")
+                full = m
+                links = m.get("links")
+                if links is None:
+                    try:
+                        full = _get(f"{base}/messages/{urllib.request.quote(user)}/{_uid(m)}")
+                    except Exception:  # noqa: BLE001
+                        continue
+                    links = full.get("links")
+                if shared and not (_to_matches(m, recipient) or _to_matches(full, recipient)):
+                    continue
+                candidates = list(links or []) + extract_magic_urls(f"{full.get('text') or ''}\n{full.get('html') or ''}")
+                for link in candidates:
+                    if SIGNIN_NEEDLE in link:
+                        return link.replace("&amp;", "&")
         time.sleep(interval_s)
-    raise TimeoutError(f"No sign-in link for {recipient} in tahidromos ({base}, mailbox {user}) within {timeout_s}s")
+    raise TimeoutError(f"No sign-in link for {recipient} in tahidromos ({base}, mailboxes {', '.join(boxes)}) within {timeout_s}s")

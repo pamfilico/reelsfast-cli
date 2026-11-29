@@ -456,6 +456,156 @@ def help_import_adminfast(ctx, help_json, source_prefix, dest_prefix, dry_run):
     click.echo(f"imported: {out['created']} new, {out['updated']} updated, {skipped} skipped")
 
 
+# ── voice / render (worker jobs on reelsfa.st) ───────────────────────────────
+
+
+def _find_reel(client, cfg, topic: str, locale: str | None) -> dict:
+    rows = client.help_reels.list(cfg.app_id, locale=locale)
+    hits = [r for r in rows if r["topic_slug"] == topic or r["topic_slug"] == f"{cfg.name}_{topic}"]
+    if not hits:
+        raise click.ClickException(f"no help reel {topic!r}" + (f" [{locale}]" if locale else "") + " — `reelsfast help list`")
+    if len(hits) > 1 and not locale:
+        raise click.ClickException(f"{topic} exists in {', '.join(h['locale'] for h in hits)} — pass --locale")
+    return hits[0]
+
+
+def _wait_job(client, job: dict, timeout: int = 900) -> dict:
+    import time
+
+    started, last = time.monotonic(), ""
+    while time.monotonic() - started < timeout:
+        job = client.help_reels.job(job["id"])
+        msg = (job.get("progress") or {}).get("message") or job["status"]
+        if msg != last:
+            _say(f"  … {msg}")
+            last = msg
+        if job["status"] in ("done", "error", "cancelled"):
+            return job
+        time.sleep(2)
+    raise click.ClickException(f"job {job['id']} still {job['status']} after {timeout}s")
+
+
+@help_group.command("voice")
+@click.argument("topic")
+@click.option("--locale", default=None)
+@click.option("--tier", type=click.Choice(["draft", "final"]), default="draft", show_default=True,
+              help="draft = OpenAI (cheap, for checking the script) · final = ElevenLabs.")
+@click.option("--wait", is_flag=True, help="Follow the job until it finishes.")
+@click.pass_context
+def help_voice(ctx, topic, locale, tier, wait):
+    """Voice a help reel's narration (one clip per line; unchanged lines are reused, not paid twice)."""
+    client, cfg = _ctx_app(ctx)
+    reel = _find_reel(client, cfg, topic, locale)
+    job = client.help_reels.voice(reel["id"], tier)["job"]
+    click.echo(f"voice {tier} queued for {reel['topic_slug']} [{reel['locale']}] (job {job['id']})")
+    if wait:
+        job = _wait_job(client, job)
+        if job["status"] != "done":
+            raise click.ClickException(job.get("error") or job["status"])
+        click.echo(click.style("✓ ", fg="green") + ((job.get("progress") or {}).get("message") or "done"))
+
+
+@help_group.command("render")
+@click.argument("topic")
+@click.option("--locale", default=None)
+@click.option("--speed", type=float, default=None, help="0.5–3 (1 = as recorded).")
+@click.option("--cover/--no-cover", default=None, help="The branded cover at the start.")
+@click.option("--cover-seconds", type=float, default=None)
+@click.option("--voice", "voice_tier", type=click.Choice(["none", "draft", "final"]), default=None)
+@click.option("--wait", is_flag=True, help="Follow the job until the MP4 is ready.")
+@click.pass_context
+def help_render(ctx, topic, locale, speed, cover, cover_seconds, voice_tier, wait):
+    """Render (or re-render) a help reel: cover + recording at speed + voice → MP4 the help center plays."""
+    client, cfg = _ctx_app(ctx)
+    reel = _find_reel(client, cfg, topic, locale)
+    settings = {k: v for k, v in (("speed", speed), ("cover", cover), ("cover_seconds", cover_seconds), ("voice", voice_tier)) if v is not None}
+    out = client.help_reels.render(reel["id"], settings or None)
+    job = out["job"]
+    click.echo(f"render queued for {reel['topic_slug']} [{reel['locale']}] with {json.dumps(out['reel']['settings'])} (job {job['id']})")
+    if wait:
+        job = _wait_job(client, job)
+        if job["status"] != "done":
+            raise click.ClickException(job.get("error") or job["status"])
+        r = job.get("result") or {}
+        click.echo(click.style("✓ ", fg="green") + f"{r.get('seconds')} s → {r.get('url')}")
+        if r.get("cover_url"):
+            click.echo(f"  cover: {r['cover_url']}")
+        click.echo("Then: reelsfast help pull")
+
+
+# ── flows: the YAML lives on reelsfa.st; the repo's definitions/ mirrors it ────
+
+
+@cli.group("flows")
+def flows_group():
+    """The help reels' YAML flows — kept on reelsfa.st (source of truth), mirrored in <reels_dir>/definitions/."""
+
+
+def _defs(cfg) -> Path:
+    if not cfg.definitions_dir:
+        raise click.ClickException(f"apps.{cfg.name} has no reels_dir in the rc")
+    return cfg.definitions_dir
+
+
+def _local_flows(d: Path) -> dict[str, str]:
+    out = {}
+    for p in sorted(d.rglob("*")):
+        if p.is_file() and p.suffix in (".yaml", ".yml") and "artifacts" not in p.parts:
+            out[p.relative_to(d).as_posix()] = p.read_text(encoding="utf-8")
+    return out
+
+
+@flows_group.command("list")
+@click.pass_context
+def flows_list(ctx):
+    """The flow files reelsfa.st has, and how they compare with the repo."""
+    import hashlib
+
+    client, cfg = _ctx_app(ctx)
+    local = _local_flows(_defs(cfg)) if _defs(cfg).is_dir() else {}
+    remote = {f["path"]: f for f in client.help_reels.flows(cfg.app_id)}
+    for path in sorted(set(local) | set(remote)):
+        r = remote.get(path)
+        l_sha = hashlib.sha256(local[path].encode()).hexdigest() if path in local else None
+        state = "only here" if not r else "only on reelsfa.st" if l_sha is None else "same" if r["sha256"] == l_sha else "DIFFERENT"
+        click.echo(f"{state:20s} {path}" + (f"  ({r['kind']}{', ' + r['slug'] if r.get('slug') else ''})" if r else ""))
+
+
+@flows_group.command("push")
+@click.option("--delete-missing", is_flag=True, help="Also delete files on reelsfa.st that are not in the repo.")
+@click.pass_context
+def flows_push(ctx, delete_missing):
+    """Upload <reels_dir>/definitions/**.yaml to reelsfa.st (fixtures stay local)."""
+    client, cfg = _ctx_app(ctx)
+    files = _local_flows(_defs(cfg))
+    if not files:
+        raise click.ClickException(f"no YAML under {_defs(cfg)}")
+    out = client.help_reels.push_flows(cfg.app_id, files, delete_missing=delete_missing)
+    click.echo(f"flows → reelsfa.st: {out['created']} new, {out['updated']} changed, {out['unchanged']} unchanged, {out['deleted']} deleted")
+
+
+@flows_group.command("pull")
+@click.option("--force", is_flag=True, help="Overwrite local files that differ.")
+@click.pass_context
+def flows_pull(ctx, force):
+    """Write reelsfa.st's flow files into <reels_dir>/definitions/ (the source of truth wins with --force)."""
+    client, cfg = _ctx_app(ctx)
+    d = _defs(cfg)
+    local = _local_flows(d) if d.is_dir() else {}
+    written = kept = 0
+    for f in client.help_reels.flows(cfg.app_id, content=True):
+        target = d / f["path"]
+        if f["path"] in local and local[f["path"]] != f["content"] and not force:
+            _say(f"  ! {f['path']} differs locally — kept (use --force, or `reelsfast flows push` if the repo is right)")
+            kept += 1
+            continue
+        if local.get(f["path"]) != f["content"]:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f["content"], encoding="utf-8")
+            written += 1
+    click.echo(f"flows ← reelsfa.st: {written} written, {kept} kept (different here)")
+
+
 # ── brand ──────────────────────────────────────────────────────────────────────
 
 

@@ -582,6 +582,20 @@ def _step_chat(s: StepCtx) -> None:
         demo_chat_append(s.ctx.chat, s.page, str(text))
 
 
+def _say_hold(text: str) -> float:
+    """How long a narrated line takes to say (≈ 2.6 words/s + a breath) — the recording waits that long."""
+    return round(max(1.2, len(text.split()) / 2.6 + 0.4), 2)
+
+
+def _step_say(s: StepCtx) -> None:
+    """`say: "text"` or `say: {text, hold_s}` — a narration line; the recording pauses so the voice fits."""
+    p = s.resolved()
+    text = str(p.get("text") if isinstance(p, dict) else p).strip()
+    hold = float(p.get("hold_s")) if isinstance(p, dict) and p.get("hold_s") is not None else _say_hold(text)
+    if s.ctx.recording and s.ctx.page:
+        s.page.wait_for_timeout(int(hold * 1000))
+
+
 def _step_snapshot_mailpit(s: StepCtx) -> None:
     if tahidromos.base_url() or s.ctx.email_tool() == "tahidromos":
         s.ctx.mailpit_ids_before = tahidromos.snapshot(s.ctx.merged_env().get("MAGIC_LINK_EMAIL"))
@@ -616,7 +630,34 @@ STEP_HANDLERS: dict[str, Callable[[StepCtx], None]] = {
     "sleep": _step_sleep,
     "chat": _step_chat,
     "snapshotMailpit": _step_snapshot_mailpit,
+    "say": _step_say,
 }
+
+
+def _timeline_event(ctx: RunContext, key: str, s: StepCtx) -> None:
+    import time as _time
+
+    try:
+        p = s.resolved()
+    except Exception:  # noqa: BLE001 — the timeline must never break a recording
+        p = s.payload
+    ev = {"t": round(_time.monotonic() - ctx.record_t0, 2), "type": key}
+    if isinstance(p, dict):
+        if p.get("testId"):
+            ev["test_id"] = str(p["testId"])
+        label = p.get("highlight") or p.get("text") if key != "say" else None
+        if label:
+            ev["label"] = str(label)
+        if key == "say":
+            ev["say"] = str(p.get("text") or "").strip()
+        elif p.get("say"):
+            ev["say"] = str(p["say"]).strip()
+    elif isinstance(p, str):
+        if key == "say":
+            ev["say"] = p.strip()
+        elif key in ("click", "hover", "waitFor", "goto", "titleCard"):
+            ev["label" if key == "titleCard" else "test_id"] = p
+    ctx.timeline.append(ev)
 
 
 def execute_steps(
@@ -653,6 +694,20 @@ def execute_step(
         raise ValueError(f"Unknown step type: {key}")
 
     s = StepCtx(ctx=ctx, payload=payload, scope=scope, base_dir=base_dir, dry_run=dry_run)
+
+    if not dry_run and ctx.recording and ctx.record_t0 is not None:
+        _timeline_event(ctx, key, s)
+    say_attr = None
+    if isinstance(payload, dict) and key != "say" and payload.get("say"):
+        # `say:` on any step: spoken when that step starts; the step itself must not see the extra key
+        say_attr = payload["say"]
+        s = StepCtx(ctx=ctx, payload={k: v for k, v in payload.items() if k != "say"}, scope=scope, base_dir=base_dir,
+                    dry_run=dry_run)
+    if dry_run and say_attr:
+        try:
+            _log(f"  say: {interpolate_value(say_attr, scope)}")
+        except KeyError:
+            _log(f"  say: {say_attr}")
 
     if dry_run and key not in _DRY_RUN_AWARE:
         _log(f"  {key}: {payload}")
