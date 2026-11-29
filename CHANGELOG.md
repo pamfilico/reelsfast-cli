@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 — 2026-11-29
+- `help render`: `--cover-style brand|plain`, `--cover-title`, `--cover-subtitle`, `--cover-eyebrow`, `--keep-title-card`
+  (by default the flow's own recorded title card is skipped when the reel has a cover).
+
 ## 0.4.0 — 2026-11-29
 - Recorder: `say:` (a step, or an attribute of any step) and a step **timeline** in run.json; `help push` sends it
   (narration on reelsfa.st comes from the `say:` lines).

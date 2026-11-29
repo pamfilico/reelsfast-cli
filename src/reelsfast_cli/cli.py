@@ -512,13 +512,24 @@ def help_voice(ctx, topic, locale, tier, wait):
 @click.option("--cover/--no-cover", default=None, help="The branded cover at the start.")
 @click.option("--cover-seconds", type=float, default=None)
 @click.option("--voice", "voice_tier", type=click.Choice(["none", "draft", "final"]), default=None)
+@click.option("--cover-style", type=click.Choice(["brand", "plain"]), default=None)
+@click.option("--cover-title", default=None, help="Default: the reel's title ('' resets).")
+@click.option("--cover-subtitle", default=None, help="Default: the first sentence of its description ('' resets).")
+@click.option("--cover-eyebrow", default=None, help="Default: 'Help' in the reel's language ('' resets).")
+@click.option("--keep-title-card", is_flag=True, default=None,
+              help="Keep the flow's own recorded title card (by default it is skipped when there is a cover).")
 @click.option("--wait", is_flag=True, help="Follow the job until the MP4 is ready.")
 @click.pass_context
-def help_render(ctx, topic, locale, speed, cover, cover_seconds, voice_tier, wait):
+def help_render(ctx, topic, locale, speed, cover, cover_seconds, voice_tier, cover_style, cover_title, cover_subtitle,
+                cover_eyebrow, keep_title_card, wait):
     """Render (or re-render) a help reel: cover + recording at speed + voice → MP4 the help center plays."""
     client, cfg = _ctx_app(ctx)
     reel = _find_reel(client, cfg, topic, locale)
-    settings = {k: v for k, v in (("speed", speed), ("cover", cover), ("cover_seconds", cover_seconds), ("voice", voice_tier)) if v is not None}
+    settings = {k: v for k, v in (("speed", speed), ("cover", cover), ("cover_seconds", cover_seconds), ("voice", voice_tier),
+                                  ("cover_style", cover_style), ("cover_title", cover_title), ("cover_subtitle", cover_subtitle),
+                                  ("cover_eyebrow", cover_eyebrow)) if v is not None}
+    if keep_title_card:
+        settings["trim_start"] = 0
     out = client.help_reels.render(reel["id"], settings or None)
     job = out["job"]
     click.echo(f"render queued for {reel['topic_slug']} [{reel['locale']}] with {json.dumps(out['reel']['settings'])} (job {job['id']})")

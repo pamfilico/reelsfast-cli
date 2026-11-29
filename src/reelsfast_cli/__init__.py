@@ -1,3 +1,3 @@
 """reelsfast — record an app's help reels from YAML flows, push them to reelsfa.st, pull help.json."""
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
