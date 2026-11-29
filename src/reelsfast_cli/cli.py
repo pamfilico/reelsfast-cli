@@ -511,7 +511,8 @@ def help_voice(ctx, topic, locale, tier, wait):
 @click.option("--speed", type=float, default=None, help="0.5–3 (1 = as recorded).")
 @click.option("--cover/--no-cover", default=None, help="The branded cover at the start.")
 @click.option("--cover-seconds", type=float, default=None)
-@click.option("--voice", "voice_tier", type=click.Choice(["none", "draft", "final"]), default=None)
+@click.option("--voice", "voice_tier", type=click.Choice(["auto", "none", "draft", "final"]), default=None,
+              help="auto (default): the best voice the reel has — final, else draft, else none.")
 @click.option("--cover-style", type=click.Choice(["brand", "plain"]), default=None)
 @click.option("--cover-title", default=None, help="Default: the reel's title ('' resets).")
 @click.option("--cover-subtitle", default=None, help="Default: the first sentence of its description ('' resets).")

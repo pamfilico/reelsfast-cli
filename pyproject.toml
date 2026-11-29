@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reelsfast-cli"
-version = "0.6.0"
+version = "0.6.1"
 description = "Record an app's help reels from YAML flows (Playwright), push them to reelsfa.st, pull help.json"
 readme = "README.md"
 license = {text = "MIT"}

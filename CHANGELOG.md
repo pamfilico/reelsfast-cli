@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1 — 2026-11-29
+- `help render --voice auto` (the new default on reelsfa.st: final if voiced, else draft, else none).
+
 ## 0.6.0 — 2026-11-29
 - `help render --sync voice|fixed`: voice-led timing — each stretch between narration lines plays as fast as its line
   needs, so actions land as they are said (the default when the reel has a voice).
