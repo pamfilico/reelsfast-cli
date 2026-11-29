@@ -98,6 +98,14 @@ def rc_check(ctx):
 # ── record ─────────────────────────────────────────────────────────────────────
 
 
+@cli.command("install-browser")
+def install_browser():
+    """Install the Chromium that `record` drives (Playwright's, inside this CLI's own venv)."""
+    import subprocess
+
+    sys.exit(subprocess.call([sys.executable, "-m", "playwright", "install", "chromium"]))
+
+
 @cli.command("validate")
 @click.argument("path", type=click.Path(exists=True, path_type=Path))
 def validate(path):

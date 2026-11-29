@@ -6,7 +6,7 @@ flows with Playwright. It pushes them to [reelsfa.st](https://reelsfa.st) and wr
 
 ```bash
 pipx install git+https://github.com/pamfilico/reelsfast-cli.git
-playwright install chromium        # once, for `record` (pipx: pipx run --spec playwright playwright install chromium)
+reelsfast install-browser          # once: the Chromium `record` drives
 ```
 
 ## Setup
